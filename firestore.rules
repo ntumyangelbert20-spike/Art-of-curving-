@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'joinedAt']) &&
+             data.keys().size() >= 3 &&
+             data.id == request.auth.uid &&
+             data.name is string && data.name.size() <= 100 &&
+             data.joinedAt == request.time;
+    }
+
+    function isValidArtifact(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'price', 'artistId', 'createdAt']) &&
+             data.id is string &&
+             data.title is string && data.title.size() <= 200 &&
+             data.category in ['Ceramic', 'Stone', 'Wood', 'Metal', 'Textile'] &&
+             data.price is number && data.price >= 0 &&
+             data.artistId == request.auth.uid &&
+             data.createdAt == request.time;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['id', 'artifactId', 'userId', 'text', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.text is string && data.text.size() <= 1000 &&
+             data.createdAt == request.time;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'artifactId', 'buyerId', 'status', 'createdAt']) &&
+             data.buyerId == request.auth.uid &&
+             data.status in ['pending', 'processing', 'shipped', 'delivered'] &&
+             data.createdAt == request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if false; // No blanket listing of users
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bio', 'specialty', 'avatarUrl', 'location']);
+    }
+
+    // 2. Artifacts
+    match /artifacts/{artifactId} {
+      allow get, list: if true; // Public exhibition
+      
+      allow create: if isSignedIn() && isValidArtifact(incoming()) && isValidId(artifactId);
+      
+      allow update: if isSignedIn() && (
+        // Action: Artisan update their own work
+        (isOwner(existing().artistId) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'price', 'tags', 'imageUrl'])) ||
+        // Action: Like (anyone can increment) - Strictly just likes
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likes']) && 
+         incoming().likes == existing().likes + 1)
+      );
+
+      allow delete: if isSignedIn() && isOwner(existing().artistId);
+
+      // 3. Comments (Subcollection)
+      match /comments/{commentId} {
+        allow list: if true;
+        allow create: if isSignedIn() && isValidComment(incoming()) && isValidId(commentId);
+        allow delete: if isSignedIn() && (isOwner(existing().userId) || isOwner(get(/databases/$(database)/documents/artifacts/$(artifactId)).data.artistId));
+      }
+    }
+
+    // 4. Orders
+    match /orders/{orderId} {
+       // Only buyer or seller can see the order
+       allow get: if isSignedIn() && (
+         isOwner(existing().buyerId) || 
+         isOwner(get(/databases/$(database)/documents/artifacts/$(existing().artifactId)).data.artistId)
+       );
+       
+       allow list: if isSignedIn() && (
+         resource.data.buyerId == request.auth.uid ||
+         get(/databases/$(database)/documents/artifacts/$(resource.data.artifactId)).data.artistId == request.auth.uid
+       );
+
+       allow create: if isSignedIn() && isValidOrder(incoming()) && isValidId(orderId) &&
+                     exists(/databases/$(database)/documents/artifacts/$(incoming().artifactId));
+    }
+  }
+}

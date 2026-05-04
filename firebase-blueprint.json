@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "An artisan or collector in the Ancient Echoes community.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "bio": { "type": "string" },
+        "specialty": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "location": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "joinedAt"]
+    },
+    "Artifact": {
+      "title": "Artifact",
+      "description": "A carved historical artifact or symbol.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["Ceramic", "Stone", "Wood", "Metal", "Textile"] },
+        "imageUrl": { "type": "string" },
+        "price": { "type": "number" },
+        "artistId": { "type": "string" },
+        "likes": { "type": "number" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "price", "artistId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A social interaction on an artifact.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "artifactId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "artifactId", "userId", "text", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A transaction record for an artifact.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "artifactId": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "buyerEmail": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "delivered"] },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "artifactId", "buyerId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Public and private user profiles."
+    },
+    "/artifacts/{artifactId}": {
+      "schema": "Artifact",
+      "description": "Global artifact exhibition list."
+    },
+    "/artifacts/{artifactId}/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Discussion threads for specific artifacts."
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Private transaction records."
+    }
+  }
+}
